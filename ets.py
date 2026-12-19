@@ -131,6 +131,7 @@ class User:
                 }
             }]
         hwl=reqETS("https://api.ets100.com/g/homework/list",Dbody)
+        print(hwl)
         hwlDict={}
         for _ in hwl[0]['body']['data']:
             w=[]
@@ -140,6 +141,23 @@ class User:
                     'group_name':k['group_name'],
                     'url':k['url'],
                 })
-            hwlDict[_['set_id']]=w
+            hwlDict[_['set_id']]={"name":_["name"],"contents":w}
         self.hwlDict=hwlDict
         return hwlDict
+    def save_homeWork(self,hwid:str):
+            cdnHeaders={
+                "Host": "cdn.subject.ets100.com",
+                "User-Agent": "libcurl-agent/1.0",
+                "Accept": "*/*"
+            }
+            for _ in self.hwlDict[hwid]['contents']:
+                if not os.path.isdir("./hw_resources/"):
+                    os.mkdir("./hw_resources/")
+                if not os.path.isdir(f"./hw_resources/{hwid}/"):
+                    os.mkdir(f"./hw_resources/{hwid}/")
+                file=open(f"./hw_resources/{hwid}/"+_["code_id"]+".zip","wb")
+                fileContent=requests.get("http://cdn.subject.ets100.com/made/"+_["url"],headers=cdnHeaders, timeout=10)
+                fileContent.raise_for_status()
+                fileContent=fileContent.content
+                file.write(fileContent)
+                file.close()
