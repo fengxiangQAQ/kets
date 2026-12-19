@@ -86,7 +86,6 @@ class User:
         }
     }]
         login_data=reqETS('https://api.ets100.com/user/login',Dbody)
-        print(login_data)
         if login_data[0]["code"]==30001:
             raise ETSError.AuthError()
         elif login_data[0]["code"]==30014:
@@ -113,9 +112,9 @@ class User:
     def get_homeWorkList(self,status="1"):
         '''
         status:
-         1 为未完成且未过期作业
-         2 历史作业
-         3 过期作业
+        1 为未完成且未过期作业
+        2 历史作业
+        3 过期作业
         '''
         Dbody=[{
                 "r": "g/homework/list",
