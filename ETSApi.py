@@ -1,11 +1,14 @@
 import requests
 import time
 import base64
+import zipfile
 import hashlib
 import json
 import winreg
 import uuid
 import os
+
+import ETSError
 
 ETSheaders={
     "Host": "api.ets100.com",
@@ -83,7 +86,10 @@ class User:
         }
     }]
         login_data=reqETS('https://api.ets100.com/user/login',Dbody)
-        if login_data[0]["code"]==30014:
+        print(login_data)
+        if login_data[0]["code"]==30001:
+            raise ETSError.AuthError()
+        elif login_data[0]["code"]==30014:
             print("pass rebind login")
             Dbody[0]['r']="user/rebind-code"
             Dbody[0]["params"]['version']="2"
@@ -104,7 +110,13 @@ class User:
         }]
         ecard_data=reqETS("https://api.ets100.com/m/ecard/list",Dbody)
         self.pid=ecard_data[0]['body']['0']['parent_id']
-    def get_homeWorkList(self):
+    def get_homeWorkList(self,status="1"):
+        '''
+        status:
+         1 为未完成且未过期作业
+         2 历史作业
+         3 过期作业
+        '''
         Dbody=[{
                 "r": "g/homework/list",
                 "params": {
@@ -112,7 +124,7 @@ class User:
                     "token":self.token,
                     "parent_account_id":self.pid,
                     "limit":"0",
-                    "status":"1",
+                    "status":status,
                     "offset":"0",
                     "max_end_time":"",
                     "max_homework_id":"",
@@ -131,7 +143,6 @@ class User:
                 }
             }]
         hwl=reqETS("https://api.ets100.com/g/homework/list",Dbody)
-        print(hwl)
         hwlDict={}
         for _ in hwl[0]['body']['data']:
             w=[]
@@ -145,6 +156,8 @@ class User:
         self.hwlDict=hwlDict
         return hwlDict
     def save_homeWork(self,hwid:str):
+            if self.hwlDict=={}:
+                raise ETSError.NotGotHWListError()
             cdnHeaders={
                 "Host": "cdn.subject.ets100.com",
                 "User-Agent": "libcurl-agent/1.0",
@@ -161,3 +174,21 @@ class User:
                 fileContent=fileContent.content
                 file.write(fileContent)
                 file.close()
+            file=open(f"./hw_resources/{hwid}/{hwid}.json","w",encoding="utf-8")
+            file.write(json.dumps(self.hwlDict[hwid],ensure_ascii=False))
+            file.close()
+    def decrypt_homeWork(self,hwid:str):
+        if not os.path.isdir(f"./hw_resources/{hwid}/"):
+            raise ETSError.FileNotSavedError()
+        _=os.listdir(f"./hw_resources/{hwid}/")
+        if not all(n in _ for n in ["st1.zip","st2.zip","st3.zip"]):
+            raise ETSError.IncompleteFilesError()
+        for _ in ["st1","st2","st3"]:
+            file=open(f"./hw_resources/{hwid}/{_}.zip","rb").read()
+            seed = file[-336:][16:144]
+            first_hex = hashlib.md5(seed).hexdigest().upper()
+            second_hex = hashlib.md5(first_hex.encode("ascii")).hexdigest().upper()
+            file_passw=first_hex + second_hex
+            with zipfile.ZipFile(f"./hw_resources/{hwid}/{_}.zip") as zf:
+                zf.setpassword(bytes(file_passw,"utf-8"))
+                zf.extractall(f"./hw_resources/{hwid}/{_}/")
