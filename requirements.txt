@@ -1,2 +1,2 @@
 requests=2.34.2
-ctk-kit
+ctk-kit=0.22.2
